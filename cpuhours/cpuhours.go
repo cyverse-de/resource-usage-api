@@ -88,6 +88,18 @@ type cpuMetadata struct {
 	CalcTime  time.Time    `json:"CalcTime"`
 }
 
+// billableDuration is the time between basisTime and calcTime that the analysis
+// used resources. Suspended time is only known as a total, so it's taken off
+// when the calculation covers the whole analysis; a later calculation that
+// picks up from the last update starts after the analysis ended.
+func billableDuration(startTime, basisTime, calcTime time.Time, suspended time.Duration) time.Duration {
+	elapsed := calcTime.Sub(basisTime)
+	if basisTime.Equal(startTime) {
+		elapsed -= suspended
+	}
+	return max(elapsed, 0)
+}
+
 func New(db *db.Database, subscriptions *clients.Subscriptions) *CPUHours {
 	return &CPUHours{
 		db:            db,
@@ -171,7 +183,8 @@ func (c *CPUHours) CPUHoursForAnalysis(context context.Context, analysisID strin
 	res.CalcTime = calcTime
 	msgLog.Infof("basis date: %s, end date: %s", basisTime.String(), calcTime.String())
 
-	timeSpent, err := apd.New(0, 0).SetFloat64(calcTime.Sub(basisTime).Hours())
+	suspended := time.Duration(analysis.SuspendedSeconds * float64(time.Second))
+	timeSpent, err := apd.New(0, 0).SetFloat64(billableDuration(analysis.StartDate.Time.UTC(), basisTime, calcTime, suspended).Hours())
 	if err != nil {
 		return res, err
 	}
