@@ -20,8 +20,10 @@ type Analysis struct {
 	SystemID        string      `db:"system_id"`
 	Subdomain       null.String `db:"subdomain"`
 	UsageLastUpdate null.Time   `db:"usage_last_update"`
-	// SuspendedSeconds is the total time the analysis has spent suspended.
+	// SuspendedSeconds is the total of the analysis's finished suspensions.
 	SuspendedSeconds float64 `db:"suspended_seconds"`
+	// SuspendedAt is when the analysis's current suspension began, if it's suspended.
+	SuspendedAt null.Time `db:"suspended_at"`
 }
 
 // GetAnalysisIDByExternalID returns the analysis ID based on the external ID
@@ -55,6 +57,7 @@ func (d *Database) AnalysisWithoutUser(context context.Context, analysisID strin
 			j.subdomain,
 			j.usage_last_update,
 			EXTRACT(EPOCH FROM j.suspended_duration)::float8 suspended_seconds,
+			j.suspended_at,
 			t.name job_type,
 			t.system_id
 		FROM jobs j

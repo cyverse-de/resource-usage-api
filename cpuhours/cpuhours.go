@@ -100,6 +100,16 @@ func billableDuration(startTime, basisTime, calcTime time.Time, suspended time.D
 	return max(elapsed, 0)
 }
 
+// suspendedTotal is the analysis's suspended time up to calcTime. A suspension
+// that's still open counts too: the analysis can end before apps records it.
+func suspendedTotal(analysis *db.Analysis, calcTime time.Time) time.Duration {
+	total := time.Duration(analysis.SuspendedSeconds * float64(time.Second))
+	if analysis.SuspendedAt.Valid {
+		total += max(calcTime.Sub(analysis.SuspendedAt.Time.UTC()), 0)
+	}
+	return total
+}
+
 func New(db *db.Database, subscriptions *clients.Subscriptions) *CPUHours {
 	return &CPUHours{
 		db:            db,
@@ -183,7 +193,7 @@ func (c *CPUHours) CPUHoursForAnalysis(context context.Context, analysisID strin
 	res.CalcTime = calcTime
 	msgLog.Infof("basis date: %s, end date: %s", basisTime.String(), calcTime.String())
 
-	suspended := time.Duration(analysis.SuspendedSeconds * float64(time.Second))
+	suspended := suspendedTotal(analysis, calcTime)
 	timeSpent, err := apd.New(0, 0).SetFloat64(billableDuration(analysis.StartDate.Time.UTC(), basisTime, calcTime, suspended).Hours())
 	if err != nil {
 		return res, err
